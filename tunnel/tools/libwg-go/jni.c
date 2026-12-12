@@ -12,6 +12,7 @@ extern int awgTurnOn(struct go_string ifname, int tun_fd, struct go_string setti
 extern void awgTurnOff(int handle);
 extern int awgGetSocketV4(int handle);
 extern int awgGetSocketV6(int handle);
+extern int awgActivate(int handle, struct go_string peer_settings);
 extern char *awgGetConfig(int handle);
 extern char *awgVersion();
 
@@ -30,6 +31,18 @@ JNIEXPORT jint JNICALL Java_org_amnezia_awg_GoBackend_awgTurnOn(JNIEnv *env, jcl
 	});
 	(*env)->ReleaseStringUTFChars(env, ifname, ifname_str);
 	(*env)->ReleaseStringUTFChars(env, settings, settings_str);
+	return ret;
+}
+
+JNIEXPORT jint JNICALL Java_org_amnezia_awg_GoBackend_awgActivate(JNIEnv *env, jclass c, jint handle, jstring peer_settings)
+{
+	const char *peer_settings_str = (*env)->GetStringUTFChars(env, peer_settings, 0);
+	size_t peer_settings_len = (*env)->GetStringUTFLength(env, peer_settings);
+	int ret = awgActivate(handle, (struct go_string){
+		.str = peer_settings_str,
+		.n = peer_settings_len
+	});
+	(*env)->ReleaseStringUTFChars(env, peer_settings, peer_settings_str);
 	return ret;
 }
 
