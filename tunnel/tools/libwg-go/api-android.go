@@ -212,7 +212,8 @@ func awgGetSocketV4(tunnelHandle int32) (fd int32) {
 				fd = -1
 				return
 			}
-			panic(recovered)
+			handle.logger.Errorf("Panic while inspecting IPv4 UDP socket: %v", recovered)
+			fd = -2
 		}
 	}()
 	socketFD, err := bind.PeekLookAtSocketFd4()
@@ -241,7 +242,8 @@ func awgGetSocketV6(tunnelHandle int32) (fd int32) {
 				fd = -1
 				return
 			}
-			panic(recovered)
+			handle.logger.Errorf("Panic while inspecting IPv6 UDP socket: %v", recovered)
+			fd = -2
 		}
 	}()
 	socketFD, err := bind.PeekLookAtSocketFd6()
