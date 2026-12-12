@@ -406,8 +406,13 @@ public final class GoBackend implements Backend {
                 break;
             }
 
-            // Build config
-            final String goConfig = config.toAwgUserspaceString();
+            // Split interface and peer settings so no peer can send UDP before
+            // Android has protected the sockets opened by the Go device.
+            final String goInterfaceConfig = config.getInterface().toAwgUserspaceString()
+                    + "replace_peers=true\\n";
+            final StringBuilder goPeerConfig = new StringBuilder();
+            for (final Peer peer : config.getPeers())
+                goPeerConfig.append(peer.toAwgUserspaceString());
 
             // Create the vpn tunnel with android API
             final VpnService.Builder builder = service.getBuilder();
@@ -455,26 +460,46 @@ public final class GoBackend implements Backend {
                 if (tun == null)
                     throw new BackendException(Reason.TUN_CREATION_ERROR);
                 Log.d(TAG, "Go backend " + awgVersion());
-                currentTunnelHandle = awgTurnOn(tunnel.getName(), tun.detachFd(), goConfig);
+                currentTunnelHandle = awgTurnOn(tunnel.getName(), tun.detachFd(), goInterfaceConfig);
             }
             if (currentTunnelHandle < 0)
                 throw new BackendException(Reason.GO_ACTIVATION_ERROR_CODE, currentTunnelHandle);
 
-            currentTunnel = tunnel;
-            currentConfig = config;
+            final int handleToActivate = currentTunnelHandle;
+            try {
+                final int socketV4 = awgGetSocketV4(handleToActivate);
+                final int socketV6 = awgGetSocketV6(handleToActivate);
+                final boolean hasSocketV4 = socketV4 >= 0;
+                final boolean hasSocketV6 = socketV6 >= 0;
+                final boolean protectedV4 = !hasSocketV4 || service.protect(socketV4);
+                final boolean protectedV6 = !hasSocketV6 || service.protect(socketV6);
+                final boolean hasAnySocket = hasSocketV4 || hasSocketV6;
 
-            final int socketV4 = awgGetSocketV4(currentTunnelHandle);
-            final int socketV6 = awgGetSocketV6(currentTunnelHandle);
-            final boolean protectedV4 = socketV4 >= 0 && service.protect(socketV4);
-            final boolean protectedV6 = socketV6 >= 0 && service.protect(socketV6);
-            Log.i(TAG, "UDP socket protection: ipv4Fd=" + socketV4
-                    + " ipv4Protected=" + protectedV4
-                    + " ipv6Fd=" + socketV6
-                    + " ipv6Protected=" + protectedV6);
-            if (!protectedV4 || !protectedV6) {
-                Log.e(TAG, "One or more AmneziaWG UDP sockets were not protected from VPN routing");
+                Log.i(TAG, "UDP socket protection: ipv4Fd=" + socketV4
+                        + " ipv4Protected=" + protectedV4
+                        + " ipv6Fd=" + socketV6
+                        + " ipv6Protected=" + protectedV6);
+
+                if (!hasAnySocket || !protectedV4 || !protectedV6) {
+                    Log.e(TAG, "AmneziaWG startup aborted: not all available UDP sockets were protected");
+                    throw new BackendException(Reason.GO_ACTIVATION_ERROR_CODE, -2);
+                }
+
+                final int activationResult = awgActivate(handleToActivate, goPeerConfig.toString());
+                if (activationResult != 0) {
+                    Log.e(TAG, "AmneziaWG peer activation failed after UDP protection: " + activationResult);
+                    throw new BackendException(Reason.GO_ACTIVATION_ERROR_CODE, activationResult);
+                }
+            } catch (final Exception e) {
+                currentTunnel = null;
+                currentConfig = null;
+                currentTunnelHandle = -1;
+                awgTurnOff(handleToActivate);
+                throw e;
             }
 
+            currentTunnel = tunnel;
+            currentConfig = config;
             launchStatusJob();
         } else {
             if (currentTunnelHandle == -1) {
