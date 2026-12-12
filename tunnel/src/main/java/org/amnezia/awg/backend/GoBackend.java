@@ -14,6 +14,7 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
 import android.system.OsConstants;
 import android.util.Log;
 
@@ -232,8 +233,17 @@ public final class GoBackend implements Backend {
         }
         Log.d(TAG, "Launch status job");
         statusThread = new Thread(() -> {
+            long lastDiagnosticLog = 0;
             while (!Thread.currentThread().isInterrupted()) {
                 final long lastHandshake = getLastHandshake(tunnel);
+                final long now = SystemClock.elapsedRealtime();
+                if (now - lastDiagnosticLog >= 5000) {
+                    lastDiagnosticLog = now;
+                    final Statistics statistics = getStatistics(tunnel);
+                    Log.i(TAG, "Handshake diagnostics: lastHandshakeSec=" + lastHandshake
+                            + " txBytes=" + statistics.totalTx()
+                            + " rxBytes=" + statistics.totalRx());
+                }
 
                 // Check if tunnel is no longer active (race condition protection)
                 if (lastHandshake == -3L) {
@@ -453,8 +463,17 @@ public final class GoBackend implements Backend {
             currentTunnel = tunnel;
             currentConfig = config;
 
-            service.protect(awgGetSocketV4(currentTunnelHandle));
-            service.protect(awgGetSocketV6(currentTunnelHandle));
+            final int socketV4 = awgGetSocketV4(currentTunnelHandle);
+            final int socketV6 = awgGetSocketV6(currentTunnelHandle);
+            final boolean protectedV4 = socketV4 >= 0 && service.protect(socketV4);
+            final boolean protectedV6 = socketV6 >= 0 && service.protect(socketV6);
+            Log.i(TAG, "UDP socket protection: ipv4Fd=" + socketV4
+                    + " ipv4Protected=" + protectedV4
+                    + " ipv6Fd=" + socketV6
+                    + " ipv6Protected=" + protectedV6);
+            if (!protectedV4 || !protectedV6) {
+                Log.e(TAG, "One or more AmneziaWG UDP sockets were not protected from VPN routing");
+            }
 
             launchStatusJob();
         } else {
