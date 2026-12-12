@@ -193,37 +193,55 @@ func awgActivate(tunnelHandle int32, peerSettings string) int32 {
 }
 
 //export awgGetSocketV4
-func awgGetSocketV4(tunnelHandle int32) int32 {
+func awgGetSocketV4(tunnelHandle int32) (fd int32) {
 	handle, ok := tunnelHandles[tunnelHandle]
 	if !ok {
-		return -1
+		return -2
 	}
 	bind, _ := handle.device.Bind().(conn.PeekLookAtSocketFd)
 	if bind == nil {
-		return -1
+		return -2
 	}
-	fd, err := bind.PeekLookAtSocketFd4()
+	// StdNetBind has no IPv4 socket when the platform reports EAFNOSUPPORT.
+	// Its Peek method dereferences the absent socket, so recover that specific
+	// startup-time absence instead of allowing a panic to cross the JNI boundary.
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			handle.logger.Verbosef("IPv4 UDP socket is unavailable: %v", recovered)
+			fd = -1
+		}
+	}()
+	socketFD, err := bind.PeekLookAtSocketFd4()
 	if err != nil {
-		return -1
+		handle.logger.Errorf("Unable to inspect IPv4 UDP socket: %v", err)
+		return -2
 	}
-	return int32(fd)
+	return int32(socketFD)
 }
 
 //export awgGetSocketV6
-func awgGetSocketV6(tunnelHandle int32) int32 {
+func awgGetSocketV6(tunnelHandle int32) (fd int32) {
 	handle, ok := tunnelHandles[tunnelHandle]
 	if !ok {
-		return -1
+		return -2
 	}
 	bind, _ := handle.device.Bind().(conn.PeekLookAtSocketFd)
 	if bind == nil {
-		return -1
+		return -2
 	}
-	fd, err := bind.PeekLookAtSocketFd6()
+	// See awgGetSocketV4: an unsupported address family has no UDP socket.
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			handle.logger.Verbosef("IPv6 UDP socket is unavailable: %v", recovered)
+			fd = -1
+		}
+	}()
+	socketFD, err := bind.PeekLookAtSocketFd6()
 	if err != nil {
-		return -1
+		handle.logger.Errorf("Unable to inspect IPv6 UDP socket: %v", err)
+		return -2
 	}
-	return int32(fd)
+	return int32(socketFD)
 }
 
 //export awgGetConfig
