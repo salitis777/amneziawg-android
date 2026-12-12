@@ -474,13 +474,14 @@ public final class GoBackend implements Backend {
                 final boolean protectedV4 = !hasSocketV4 || service.protect(socketV4);
                 final boolean protectedV6 = !hasSocketV6 || service.protect(socketV6);
                 final boolean hasAnySocket = hasSocketV4 || hasSocketV6;
+                final boolean socketLookupFailed = socketV4 == -2 || socketV6 == -2;
 
                 Log.i(TAG, "UDP socket protection: ipv4Fd=" + socketV4
                         + " ipv4Protected=" + protectedV4
                         + " ipv6Fd=" + socketV6
                         + " ipv6Protected=" + protectedV6);
 
-                if (!hasAnySocket || !protectedV4 || !protectedV6) {
+                if (socketLookupFailed || !hasAnySocket || !protectedV4 || !protectedV6) {
                     Log.e(TAG, "AmneziaWG startup aborted: not all available UDP sockets were protected");
                     throw new BackendException(Reason.GO_ACTIVATION_ERROR_CODE, -2);
                 }
