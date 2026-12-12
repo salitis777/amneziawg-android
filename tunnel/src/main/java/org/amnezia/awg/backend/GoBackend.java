@@ -409,7 +409,7 @@ public final class GoBackend implements Backend {
             // Split interface and peer settings so no peer can send UDP before
             // Android has protected the sockets opened by the Go device.
             final String goInterfaceConfig = config.getInterface().toAwgUserspaceString()
-                    + "replace_peers=true\\n";
+                    + "replace_peers=true\n";
             final StringBuilder goPeerConfig = new StringBuilder();
             for (final Peer peer : config.getPeers())
                 goPeerConfig.append(peer.toAwgUserspaceString());
