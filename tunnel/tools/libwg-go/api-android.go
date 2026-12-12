@@ -207,8 +207,12 @@ func awgGetSocketV4(tunnelHandle int32) (fd int32) {
 	// startup-time absence instead of allowing a panic to cross the JNI boundary.
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			handle.logger.Verbosef("IPv4 UDP socket is unavailable: %v", recovered)
-			fd = -1
+			if strings.Contains(fmt.Sprint(recovered), "nil pointer dereference") {
+				handle.logger.Verbosef("IPv4 UDP socket is unavailable: %v", recovered)
+				fd = -1
+				return
+			}
+			panic(recovered)
 		}
 	}()
 	socketFD, err := bind.PeekLookAtSocketFd4()
@@ -232,8 +236,12 @@ func awgGetSocketV6(tunnelHandle int32) (fd int32) {
 	// See awgGetSocketV4: an unsupported address family has no UDP socket.
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			handle.logger.Verbosef("IPv6 UDP socket is unavailable: %v", recovered)
-			fd = -1
+			if strings.Contains(fmt.Sprint(recovered), "nil pointer dereference") {
+				handle.logger.Verbosef("IPv6 UDP socket is unavailable: %v", recovered)
+				fd = -1
+				return
+			}
+			panic(recovered)
 		}
 	}()
 	socketFD, err := bind.PeekLookAtSocketFd6()
