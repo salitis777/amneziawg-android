@@ -46,8 +46,10 @@ func (l AndroidLogger) Printf(format string, args ...interface{}) {
 }
 
 type TunnelHandle struct {
-	device *device.Device
-	uapi   net.Listener
+	device    *device.Device
+	uapi      net.Listener
+	logger    *device.Logger
+	activated bool
 }
 
 var tunnelHandles map[int32]TunnelHandle
@@ -90,16 +92,17 @@ func awgTurnOn(interfaceName string, tunFd int32, settings string) int32 {
 	logger.Verbosef("Attaching to interface %v", name)
 	device := device.NewDevice(tun, conn.NewStdNetBind(), logger)
 
+	// Only interface settings are applied before Android protects the UDP sockets.
+	// Peer settings are applied by awgActivate after protection succeeds.
 	err = device.IpcSet(settings)
 	if err != nil {
-		unix.Close(int(tunFd))
-		logger.Errorf("IpcSet: %v", err)
+		logger.Errorf("IpcSet interface settings: %v", err)
+		device.Close()
 		return -1
 	}
 	device.DisableSomeRoamingForBrokenMobileSemantics()
 
 	var uapi net.Listener
-
 	uapiFile, err := ipc.UAPIOpen(name)
 	if err != nil {
 		logger.Errorf("UAPIOpen: %v", err)
@@ -108,27 +111,22 @@ func awgTurnOn(interfaceName string, tunFd int32, settings string) int32 {
 		if err != nil {
 			uapiFile.Close()
 			logger.Errorf("UAPIListen: %v", err)
-		} else {
-			go func() {
-				for {
-					conn, err := uapi.Accept()
-					if err != nil {
-						return
-					}
-					go device.IpcHandle(conn)
-				}
-			}()
+			uapi = nil
 		}
 	}
 
+	// With no peers configured, Up opens the UDP sockets and starts the device
+	// receive infrastructure without sending handshakes or keepalives.
 	err = device.Up()
 	if err != nil {
 		logger.Errorf("Unable to bring up device: %v", err)
-		uapiFile.Close()
+		if uapi != nil {
+			uapi.Close()
+		}
 		device.Close()
 		return -1
 	}
-	logger.Verbosef("Device started")
+	logger.Verbosef("Device sockets opened; waiting for Android UDP protection")
 
 	var i int32
 	for i = 0; i < math.MaxInt32; i++ {
@@ -138,11 +136,13 @@ func awgTurnOn(interfaceName string, tunFd int32, settings string) int32 {
 	}
 	if i == math.MaxInt32 {
 		logger.Errorf("Unable to find empty handle")
-		uapiFile.Close()
+		if uapi != nil {
+			uapi.Close()
+		}
 		device.Close()
 		return -1
 	}
-	tunnelHandles[i] = TunnelHandle{device: device, uapi: uapi}
+	tunnelHandles[i] = TunnelHandle{device: device, uapi: uapi, logger: logger}
 	return i
 }
 
@@ -157,6 +157,39 @@ func awgTurnOff(tunnelHandle int32) {
 		handle.uapi.Close()
 	}
 	handle.device.Close()
+}
+
+//export awgActivate
+func awgActivate(tunnelHandle int32, peerSettings string) int32 {
+	handle, ok := tunnelHandles[tunnelHandle]
+	if !ok || handle.activated {
+		return -1
+	}
+
+	if strings.TrimSpace(peerSettings) != "" {
+		if err := handle.device.IpcSet(peerSettings); err != nil {
+			handle.logger.Errorf("Unable to apply peer settings after UDP protection: %v", err)
+			return -1
+		}
+	}
+
+	// Do not accept external UAPI changes until the initial peers are installed
+	// after Android has protected every available UDP socket.
+	handle.activated = true
+	tunnelHandles[tunnelHandle] = handle
+	if handle.uapi != nil {
+		go func(listener net.Listener, dev *device.Device) {
+			for {
+				connection, err := listener.Accept()
+				if err != nil {
+					return
+				}
+				go dev.IpcHandle(connection)
+			}
+		}(handle.uapi, handle.device)
+	}
+	handle.logger.Verbosef("Peer configuration activated after UDP socket protection")
+	return 0
 }
 
 //export awgGetSocketV4
