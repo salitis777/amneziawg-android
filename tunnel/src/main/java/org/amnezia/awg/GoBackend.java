@@ -12,6 +12,8 @@ public class GoBackend {
 
     public static native void awgTurnOff(int handle);
 
+    public static native void awgSetVpnService(@Nullable android.net.VpnService service);
+
     public static native int awgTurnOn(String ifName, int tunFd, String settings);
 
     public static native String awgVersion();
