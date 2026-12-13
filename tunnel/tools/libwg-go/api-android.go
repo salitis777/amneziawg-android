@@ -55,6 +55,9 @@ type AndroidBind struct {
 	std *conn.StdNetBind
 }
 
+var _ conn.Bind = (*AndroidBind)(nil)
+var _ conn.PeekLookAtSocketFd = (*AndroidBind)(nil)
+
 func newAndroidBind() *AndroidBind {
 	std := conn.NewStdNetBind().(*conn.StdNetBind)
 	return &AndroidBind{Bind: std, std: std}
