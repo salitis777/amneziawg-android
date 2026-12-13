@@ -55,37 +55,30 @@ int awgProtectSocket(int fd)
 
 	pthread_mutex_lock(&vpn_service_mutex);
 	vm = vpn_java_vm;
-	if (vpn_service && vpn_protect_method && vm) {
-		service = (*(*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) == JNI_OK)
-			? (*env)->NewLocalRef(env, vpn_service) : NULL;
-		protect_method = vpn_protect_method;
-	}
+	protect_method = vpn_protect_method;
 	pthread_mutex_unlock(&vpn_service_mutex);
-	if (!vm || !service || !protect_method)
+	if (!vm || !protect_method)
 		return 0;
 
 	status = (*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6);
 	if (status == JNI_EDETACHED) {
-		if ((*vm)->AttachCurrentThread(vm, &env, NULL) != JNI_OK) {
+		if ((*vm)->AttachCurrentThread(vm, &env, NULL) != JNI_OK)
 			return 0;
-		}
 		attached = 1;
 	} else if (status != JNI_OK) {
 		return 0;
 	}
 
-	/* Recreate the local reference on the attached thread when needed. */
-	if (!service) {
-		pthread_mutex_lock(&vpn_service_mutex);
-		if (vpn_service)
-			service = (*env)->NewLocalRef(env, vpn_service);
-		pthread_mutex_unlock(&vpn_service_mutex);
-	}
+	pthread_mutex_lock(&vpn_service_mutex);
+	if (vpn_service && vpn_protect_method == protect_method)
+		service = (*env)->NewLocalRef(env, vpn_service);
+	pthread_mutex_unlock(&vpn_service_mutex);
 	if (!service) {
 		if (attached)
 			(*vm)->DetachCurrentThread(vm);
 		return 0;
 	}
+
 	protected = (*env)->CallBooleanMethod(env, service, protect_method, (jint)fd);
 	if ((*env)->ExceptionCheck(env)) {
 		(*env)->ExceptionClear(env);
@@ -96,7 +89,6 @@ int awgProtectSocket(int fd)
 		(*vm)->DetachCurrentThread(vm);
 	return protected == JNI_TRUE;
 }
-
 JNIEXPORT jint JNICALL Java_org_amnezia_awg_GoBackend_awgTurnOn(JNIEnv *env, jclass c, jstring ifname, jint tun_fd, jstring settings)
 {
 	const char *ifname_str = (*env)->GetStringUTFChars(env, ifname, 0);
