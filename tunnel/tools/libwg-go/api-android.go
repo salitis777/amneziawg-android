@@ -17,8 +17,8 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
-	"runtime/debug"
 	"reflect"
+	"runtime/debug"
 	"strings"
 	"unsafe"
 
@@ -67,7 +67,7 @@ func (b *AndroidBind) socket(field string) *net.UDPConn {
 	}
 	// StdNetBind's socket fields are private in the upstream conn package.
 	// The dependency is pinned in go.mod; keep this access isolated here.
-	return (*net.UDPConn)(unsafe.Pointer(value.Pointer()))
+	return (*net.UDPConn)(value.UnsafePointer())
 }
 
 func socketFD(socket *net.UDPConn) (int, error) {
