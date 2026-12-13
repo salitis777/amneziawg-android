@@ -47,6 +47,45 @@ public class ConfigTest {
         assertEquals("Test config has one DNS server", 1, config.getInterface().getDnsServers().size());
     }
     @Test
+    public void standardWireGuardProfileParsesAndRoundTripsAllCommonPeerFields()
+            throws IOException, BadConfigException {
+        final String key = "TFlmmEUC7V7VtiDYLKsbP5rySTKLIZq1yn8lMqK83wo=";
+        final String configText =
+                "[Interface]\n" +
+                "Address = 192.0.2.2/32, 2001:db8::2/128\n" +
+                "DNS = 1.1.1.1, example.com\n" +
+                "PrivateKey = " + key + "\n" +
+                "[Peer]\n" +
+                "PublicKey = vBN7qyUTb5lJtWYJ8LhbPio1Z4RcyBPGnqFBGn6O6Qg=\n" +
+                "PresharedKey = " + key + "\n" +
+                "AllowedIPs = 0.0.0.0/0, ::/0\n" +
+                "Endpoint = vpn.example.com:51820\n" +
+                "PersistentKeepalive = 25\n";
+
+        final Config parsed = Config.parse(new java.io.ByteArrayInputStream(
+                configText.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        final Peer peer = parsed.getPeers().get(0);
+
+        assertEquals(2, parsed.getInterface().getAddresses().size());
+        assertEquals(1, parsed.getInterface().getDnsServers().size());
+        assertTrue(parsed.getInterface().getDnsSearchDomains().contains("example.com"));
+        assertEquals(2, peer.getAllowedIps().size());
+        assertEquals("vpn.example.com", peer.getEndpoint().get().getHost());
+        assertEquals(51820, peer.getEndpoint().get().getPort());
+        assertTrue(peer.getPreSharedKey().isPresent());
+        assertEquals("25", peer.getPersistentKeepalive().get());
+
+        final Config reparsed = Config.parse(new java.io.ByteArrayInputStream(
+                parsed.toAwgQuickString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        final Peer roundTrippedPeer = reparsed.getPeers().get(0);
+        assertEquals(peer.getAllowedIps(), roundTrippedPeer.getAllowedIps());
+        assertEquals(peer.getEndpoint().get(), roundTrippedPeer.getEndpoint().get());
+        assertEquals(peer.getPreSharedKey(), roundTrippedPeer.getPreSharedKey());
+        assertEquals(peer.getPersistentKeepalive(), roundTrippedPeer.getPersistentKeepalive());
+        assertTrue(reparsed.getInterface().getDnsSearchDomains().contains("example.com"));
+    }
+
+    @Test
     public void explicitNetworkMasksAreRangeCheckedAndHostRoutesDefaultToFullWidth()
             throws ParseException {
         assertEquals(32, InetNetwork.parse("192.0.2.1").getMask());
