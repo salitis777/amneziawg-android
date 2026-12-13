@@ -54,13 +54,18 @@ public final class InetEndpoint {
         }
         if (uri.getPort() < 0 || uri.getPort() > 65535)
             throw new ParseException(InetEndpoint.class, endpoint, "Missing/invalid port number");
+        String host = uri.getHost();
+        // java.net.URI includes brackets in getHost() for IPv6 literals, while
+        // InetAddresses.parse() and InetAddress.getAllByName() expect the bare address.
+        if (host != null && host.startsWith("[") && host.endsWith("]"))
+            host = host.substring(1, host.length() - 1);
         try {
-            InetAddresses.parse(uri.getHost());
-            // Parsing ths host as a numeric address worked, so we don't need to do DNS lookups.
-            return new InetEndpoint(uri.getHost(), true, uri.getPort());
+            InetAddresses.parse(host);
+            // Parsing the host as a numeric address worked, so we don't need DNS lookups.
+            return new InetEndpoint(host, true, uri.getPort());
         } catch (final ParseException ignored) {
             // Failed to parse the host as a numeric address, so it must be a DNS hostname/FQDN.
-            return new InetEndpoint(uri.getHost(), false, uri.getPort());
+            return new InetEndpoint(host, false, uri.getPort());
         }
     }
 

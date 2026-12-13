@@ -295,7 +295,25 @@ public final class Peer {
             if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("off")) {
                 this.persistentKeepalive = Optional.empty();
             } else {
-                this.persistentKeepalive = Optional.of(trimmed);
+                final String[] bounds = trimmed.split("-", -1);
+                if (bounds.length > 2)
+                    throw new BadConfigException(Section.PEER, Location.PERSISTENT_KEEPALIVE,
+                            Reason.INVALID_VALUE, trimmed);
+                final int minimum;
+                final int maximum;
+                try {
+                    minimum = Integer.parseInt(bounds[0].trim());
+                    maximum = bounds.length == 2
+                            ? Integer.parseInt(bounds[1].trim()) : minimum;
+                } catch (final NumberFormatException e) {
+                    throw new BadConfigException(Section.PEER, Location.PERSISTENT_KEEPALIVE,
+                            trimmed, e);
+                }
+                if (minimum < 0 || maximum > 65535 || minimum > maximum)
+                    throw new BadConfigException(Section.PEER, Location.PERSISTENT_KEEPALIVE,
+                            Reason.INVALID_VALUE, trimmed);
+                this.persistentKeepalive = Optional.of(
+                        bounds.length == 2 ? minimum + "-" + maximum : String.valueOf(minimum));
             }
             return this;
         }

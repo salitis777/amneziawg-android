@@ -437,8 +437,20 @@ public final class GoBackend implements Backend {
                 }
             }
 
-            // "Kill-switch" semantics
-            if (!(sawDefaultRoute && config.getPeers().size() == 1)) {
+            // "Kill-switch" semantics. An interface address or DNS server implicitly
+            // enables its address family in Android, even without a matching default route.
+            // Add an Android-only catch-all route for a missing family so those packets enter
+            // the TUN and are dropped by WireGuard's AllowedIPs lookup instead of falling
+            // through to the underlying network.
+            if (sawDefaultRoute && config.getPeers().size() == 1) {
+                final Set<InetNetwork> peerAllowedIps = config.getPeers().get(0).getAllowedIps();
+                if (VpnRoutePolicy.shouldAddIpv4KillSwitchDropRoute(
+                        config.getPeers().size(), peerAllowedIps))
+                    builder.addRoute(InetAddress.getByAddress(new byte[4]), 0);
+                if (VpnRoutePolicy.shouldAddIpv6KillSwitchDropRoute(
+                        config.getPeers().size(), peerAllowedIps))
+                    builder.addRoute(InetAddress.getByAddress(new byte[16]), 0);
+            } else {
                 builder.allowFamily(OsConstants.AF_INET);
                 builder.allowFamily(OsConstants.AF_INET6);
             }
