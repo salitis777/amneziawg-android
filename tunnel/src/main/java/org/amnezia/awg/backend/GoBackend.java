@@ -418,16 +418,18 @@ public final class GoBackend implements Backend {
                 if (tun == null)
                     throw new BackendException(Reason.TUN_CREATION_ERROR);
                 Log.d(TAG, "Go backend " + awgVersion());
+                // Protect sockets inside Bind.Open before WireGuard starts packet workers.
+                awgSetVpnService(service);
                 currentTunnelHandle = awgTurnOn(tunnel.getName(), tun.detachFd(), goConfig);
             }
-            if (currentTunnelHandle < 0)
+            if (currentTunnelHandle < 0) {
+                awgSetVpnService(null);
                 throw new BackendException(Reason.GO_ACTIVATION_ERROR_CODE, currentTunnelHandle);
+            }
 
             currentTunnel = tunnel;
             currentConfig = config;
-
-            service.protect(awgGetSocketV4(currentTunnelHandle));
-            service.protect(awgGetSocketV6(currentTunnelHandle));
+            Log.i(TAG, "Available AmneziaWG UDP sockets protected before packet workers started");
 
             launchStatusJob();
         } else {
@@ -441,6 +443,7 @@ public final class GoBackend implements Backend {
             currentTunnelHandle = -1;
             currentConfig = null;
             awgTurnOff(handleToClose);
+            awgSetVpnService(null);
             try {
                 vpnService.get(0, TimeUnit.NANOSECONDS).stopSelf();
             } catch (final TimeoutException ignored) { }
