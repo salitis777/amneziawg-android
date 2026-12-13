@@ -65,9 +65,12 @@ public class ConfigTest {
         assertEquals("25", parsePeerKeepalive("25"));
         assertEquals("0", parsePeerKeepalive("0"));
         assertEquals("65535", parsePeerKeepalive("65535"));
+        assertEquals("22-30", parsePeerKeepalive("22-30"));
         assertTrue(parsePeerKeepalive("off") == null);
         assertInvalidKeepalive("-1");
         assertInvalidKeepalive("65536");
+        assertInvalidKeepalive("30-22");
+        assertInvalidKeepalive("1-65536");
         assertInvalidKeepalive("25seconds");
     }
 
