@@ -307,7 +307,7 @@ public final class Peer {
                             ? Integer.parseInt(bounds[1].trim()) : minimum;
                 } catch (final NumberFormatException e) {
                     throw new BadConfigException(Section.PEER, Location.PERSISTENT_KEEPALIVE,
-                            Reason.INVALID_VALUE, trimmed);
+                            trimmed, e);
                 }
                 if (minimum < 0 || maximum > 65535 || minimum > maximum)
                     throw new BadConfigException(Section.PEER, Location.PERSISTENT_KEEPALIVE,
