@@ -197,8 +197,7 @@ public final class Interface {
                     builder.parseHeaderProtectionKey(attribute.getValue());
                     break;
                 case "contentpaddingaddition":
-                    builder.parseContentPaddingAddition(attribute.getValue());
-                    break;
+                    builder.parseContentPaddingAddition(attribute.getValue());                    break;
                 case "rekeyaftertime":
                     builder.parseRekeyAfterTime(attribute.getValue());
                     break;
@@ -398,7 +397,6 @@ public final class Interface {
     public Optional<Integer> getCookieReplyPacketJunkSize() {
         return cookieReplyPacketJunkSize;
     }
-
     /**
      * Returns the transportPacketJunkSize used for the AmneziaWG interface.
      *
@@ -597,8 +595,7 @@ public final class Interface {
         hash = 31 * hash + specialJunkI4.hashCode();
         hash = 31 * hash + specialJunkI5.hashCode();
         hash = 31 * hash + headerProtectionKey.hashCode();
-        hash = 31 * hash + contentPaddingAddition.hashCode();
-        hash = 31 * hash + rekeyAfterTime.hashCode();
+        hash = 31 * hash + contentPaddingAddition.hashCode();        hash = 31 * hash + rekeyAfterTime.hashCode();
         hash = 31 * hash + rekeyTimeout.hashCode();
         hash = 31 * hash + rejectAfterTime.hashCode();
         hash = 31 * hash + keepaliveTimeout.hashCode();
@@ -633,7 +630,7 @@ public final class Interface {
         final StringBuilder sb = new StringBuilder();
         if (!addresses.isEmpty())
             sb.append("Address = ").append(Attribute.join(addresses)).append('\n');
-        if (!dnsServers.isEmpty()) {
+        if (!dnsServers.isEmpty() || !dnsSearchDomains.isEmpty()) {
             final List<String> dnsServerStrings = dnsServers.stream().map(InetAddress::getHostAddress).collect(Collectors.toList());
             dnsServerStrings.addAll(dnsSearchDomains);
             sb.append("DNS = ").append(Attribute.join(dnsServerStrings)).append('\n');
@@ -797,8 +794,7 @@ public final class Interface {
         private Optional<String> maxHandshakeAttempts = Optional.empty();
         // Defaults to not present.
         private Optional<String> randomTrailers = Optional.empty();
-        // Defaults to not present.
-        private Optional<String> disableCookies = Optional.empty();
+        // Defaults to not present.        private Optional<String> disableCookies = Optional.empty();
 
         public Builder addAddress(final InetNetwork address) {
             addresses.add(address);
@@ -997,8 +993,7 @@ public final class Interface {
         public Builder parseTransportPacketMagicHeader(final String transportPacketMagicHeader) throws BadConfigException {
             if (transportPacketMagicHeader == null || transportPacketMagicHeader.trim().isEmpty()) {
                 this.transportPacketMagicHeader = Optional.empty();
-            } else {
-                this.transportPacketMagicHeader = Optional.of(transportPacketMagicHeader.trim());
+            } else {                this.transportPacketMagicHeader = Optional.of(transportPacketMagicHeader.trim());
             }
             return this;
         }
@@ -1197,8 +1192,7 @@ public final class Interface {
 
         public Builder setUnderloadPacketMagicHeader(final String underloadPacketMagicHeader) throws BadConfigException {
             if (underloadPacketMagicHeader == null || underloadPacketMagicHeader.trim().isEmpty()) {
-                this.underloadPacketMagicHeader = Optional.empty();
-            } else {
+                this.underloadPacketMagicHeader = Optional.empty();            } else {
                 this.underloadPacketMagicHeader = Optional.of(underloadPacketMagicHeader.trim());
             }
             return this;
