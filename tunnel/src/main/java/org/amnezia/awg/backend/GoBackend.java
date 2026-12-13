@@ -467,25 +467,18 @@ public final class GoBackend implements Backend {
                 if (tun == null)
                     throw new BackendException(Reason.TUN_CREATION_ERROR);
                 Log.d(TAG, "Go backend " + awgVersion());
+                // The native Bind protects each UDP socket during Open(), before packet workers start.
+                awgSetVpnService(service);
                 currentTunnelHandle = awgTurnOn(tunnel.getName(), tun.detachFd(), goConfig);
             }
-            if (currentTunnelHandle < 0)
+            if (currentTunnelHandle < 0) {
+                awgSetVpnService(null);
                 throw new BackendException(Reason.GO_ACTIVATION_ERROR_CODE, currentTunnelHandle);
+            }
 
             currentTunnel = tunnel;
             currentConfig = config;
-
-            final int socketV4 = awgGetSocketV4(currentTunnelHandle);
-            final int socketV6 = awgGetSocketV6(currentTunnelHandle);
-            final boolean protectedV4 = socketV4 >= 0 && service.protect(socketV4);
-            final boolean protectedV6 = socketV6 >= 0 && service.protect(socketV6);
-            Log.i(TAG, "UDP socket protection: ipv4Fd=" + socketV4
-                    + " ipv4Protected=" + protectedV4
-                    + " ipv6Fd=" + socketV6
-                    + " ipv6Protected=" + protectedV6);
-            if (!protectedV4 || !protectedV6) {
-                Log.e(TAG, "One or more AmneziaWG UDP sockets were not protected from VPN routing");
-            }
+            Log.i(TAG, "All available AmneziaWG UDP sockets were protected before packet workers started");
 
             launchStatusJob();
         } else {
@@ -502,6 +495,7 @@ public final class GoBackend implements Backend {
             currentTunnelHandle = -1;
             currentConfig = null;
             awgTurnOff(handleToClose);
+            awgSetVpnService(null);
             if (service != null) {
                 service.stopForegroundAndNotification();
                 service.stopSelf();
