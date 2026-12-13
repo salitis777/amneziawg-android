@@ -295,7 +295,17 @@ public final class Peer {
             if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("off")) {
                 this.persistentKeepalive = Optional.empty();
             } else {
-                this.persistentKeepalive = Optional.of(trimmed);
+                final int seconds;
+                try {
+                    seconds = Integer.parseInt(trimmed);
+                } catch (final NumberFormatException e) {
+                    throw new BadConfigException(Section.PEER, Location.PERSISTENT_KEEPALIVE,
+                            Reason.INVALID_VALUE, trimmed);
+                }
+                if (seconds < 0 || seconds > 65535)
+                    throw new BadConfigException(Section.PEER, Location.PERSISTENT_KEEPALIVE,
+                            Reason.INVALID_VALUE, trimmed);
+                this.persistentKeepalive = Optional.of(String.valueOf(seconds));
             }
             return this;
         }
