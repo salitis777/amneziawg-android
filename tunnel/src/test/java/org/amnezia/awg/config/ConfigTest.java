@@ -86,6 +86,15 @@ public class ConfigTest {
     }
 
     @Test
+    public void bracketedIpv6EndpointIsParsedAsNumericAddress() throws ParseException {
+        final InetEndpoint endpoint = InetEndpoint.parse("[2001:db8::1]:51820");
+        assertEquals("2001:db8::1", endpoint.getHost());
+        assertEquals(51820, endpoint.getPort());
+        assertTrue(endpoint.getResolved().isPresent());
+        assertEquals("[2001:db8::1]:51820", endpoint.toString());
+    }
+
+    @Test
     public void explicitNetworkMasksAreRangeCheckedAndHostRoutesDefaultToFullWidth()
             throws ParseException {
         assertEquals(32, InetNetwork.parse("192.0.2.1").getMask());
