@@ -7,6 +7,7 @@ package main
 
 // #cgo LDFLAGS: -llog
 // #include <android/log.h>
+// int awgProtectSocket(int fd);
 import "C"
 
 import (
@@ -16,6 +17,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"reflect"
 	"runtime/debug"
 	"strings"
 	"unsafe"
@@ -43,6 +45,89 @@ func cstring(s string) *C.char {
 
 func (l AndroidLogger) Printf(format string, args ...interface{}) {
 	C.__android_log_write(l.level, l.tag, cstring(fmt.Sprintf(format, args...)))
+}
+
+
+// AndroidBind protects each UDP socket immediately after StdNetBind opens it.
+// Open returns only after every available socket has been excluded from VPN routing.
+type AndroidBind struct {
+	conn.Bind
+	std *conn.StdNetBind
+}
+
+var _ conn.Bind = (*AndroidBind)(nil)
+var _ conn.PeekLookAtSocketFd = (*AndroidBind)(nil)
+
+func newAndroidBind() *AndroidBind {
+	std := conn.NewStdNetBind().(*conn.StdNetBind)
+	return &AndroidBind{Bind: std, std: std}
+}
+
+func (b *AndroidBind) socket(field string) *net.UDPConn {
+	value := reflect.ValueOf(b.std).Elem().FieldByName(field)
+	if !value.IsValid() || value.IsNil() {
+		return nil
+	}
+	// StdNetBind's socket fields are private in the upstream conn package.
+	// The dependency is pinned in go.mod; keep this access isolated here.
+	return (*net.UDPConn)(value.UnsafePointer())
+}
+
+func socketFD(socket *net.UDPConn) (int, error) {
+	if socket == nil {
+		return -1, nil
+	}
+	raw, err := socket.SyscallConn()
+	if err != nil {
+		return -1, err
+	}
+	fd := -1
+	if err := raw.Control(func(value uintptr) { fd = int(value) }); err != nil {
+		return -1, err
+	}
+	return fd, nil
+}
+
+func (b *AndroidBind) PeekLookAtSocketFd4() (int, error) {
+	return socketFD(b.socket("ipv4"))
+}
+
+func (b *AndroidBind) PeekLookAtSocketFd6() (int, error) {
+	return socketFD(b.socket("ipv6"))
+}
+
+func (b *AndroidBind) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
+	fns, actualPort, err := b.Bind.Open(port)
+	if err != nil {
+		return nil, 0, err
+	}
+	protected := 0
+	for _, family := range []struct {
+		name string
+		fd func() (int, error)
+	}{
+		{name: "IPv4", fd: b.PeekLookAtSocketFd4},
+		{name: "IPv6", fd: b.PeekLookAtSocketFd6},
+	} {
+		fd, fdErr := family.fd()
+		if fdErr != nil {
+			_ = b.Bind.Close()
+			return nil, 0, fmt.Errorf("read %s UDP socket descriptor: %w", family.name, fdErr)
+		}
+		if fd < 0 {
+			continue
+		}
+		if C.awgProtectSocket(C.int(fd)) != 1 {
+			_ = b.Bind.Close()
+			return nil, 0, fmt.Errorf("VpnService.protect failed for %s UDP socket (fd=%d)", family.name, fd)
+		}
+		protected++
+	}
+	if protected == 0 {
+		_ = b.Bind.Close()
+		return nil, 0, fmt.Errorf("no UDP sockets available for Android VPN protection")
+	}
+	return fns, actualPort, nil
 }
 
 type TunnelHandle struct {
@@ -88,7 +173,7 @@ func awgTurnOn(interfaceName string, tunFd int32, settings string) int32 {
 	}
 
 	logger.Verbosef("Attaching to interface %v", name)
-	device := device.NewDevice(tun, conn.NewStdNetBind(), logger)
+	device := device.NewDevice(tun, newAndroidBind(), logger)
 
 	err = device.IpcSet(settings)
 	if err != nil {
