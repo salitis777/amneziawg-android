@@ -78,12 +78,12 @@ public class ConfigTest {
     public void dnsSearchDomainsSurviveSerializationWithoutDnsIpAddresses()
             throws IOException, BadConfigException {
         final String configText =
-                "[Interface]\\n" +
-                "PrivateKey = TFlmmEUC7V7VtiDYLKsbP5rySTKLIZq1yn8lMqK83wo=\\n" +
-                "DNS = example.com, corp.example\\n" +
-                "[Peer]\\n" +
-                "PublicKey = vBN7qyUTb5lJtWYJ8LhbPio1Z4RcyBPGnqFBGn6O6Qg=\\n" +
-                "Endpoint = 192.0.2.1:51820\\n";
+                "[Interface]\n" +
+                "PrivateKey = TFlmmEUC7V7VtiDYLKsbP5rySTKLIZq1yn8lMqK83wo=\n" +
+                "DNS = example.com, corp.example\n" +
+                "[Peer]\n" +
+                "PublicKey = vBN7qyUTb5lJtWYJ8LhbPio1Z4RcyBPGnqFBGn6O6Qg=\n" +
+                "Endpoint = 192.0.2.1:51820\n";
         final Config original = Config.parse(new java.io.ByteArrayInputStream(
                 configText.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         final Config reparsed = Config.parse(new java.io.ByteArrayInputStream(
@@ -105,11 +105,11 @@ public class ConfigTest {
     private static String parsePeerKeepalive(final String value)
             throws IOException, BadConfigException {
         final String configText =
-                "[Interface]\\n" +
-                "PrivateKey = TFlmmEUC7V7VtiDYLKsbP5rySTKLIZq1yn8lMqK83wo=\\n" +
-                "[Peer]\\n" +
-                "PublicKey = vBN7qyUTb5lJtWYJ8LhbPio1Z4RcyBPGnqFBGn6O6Qg=\\n" +
-                "PersistentKeepalive = " + value + "\\n";
+                "[Interface]\n" +
+                "PrivateKey = TFlmmEUC7V7VtiDYLKsbP5rySTKLIZq1yn8lMqK83wo=\n" +
+                "[Peer]\n" +
+                "PublicKey = vBN7qyUTb5lJtWYJ8LhbPio1Z4RcyBPGnqFBGn6O6Qg=\n" +
+                "PersistentKeepalive = " + value + "\n";
         final Config config = Config.parse(new java.io.ByteArrayInputStream(
                 configText.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         return config.getPeers().get(0).getPersistentKeepalive().orElse(null);
