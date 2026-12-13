@@ -46,4 +46,80 @@ public class ConfigTest {
         assertEquals("Test config's allowed IPs are 0.0.0.0/0 and ::0/0", config.getPeers().get(0).getAllowedIps(), expectedAllowedIps);
         assertEquals("Test config has one DNS server", 1, config.getInterface().getDnsServers().size());
     }
+    @Test
+    public void explicitNetworkMasksAreRangeCheckedAndHostRoutesDefaultToFullWidth()
+            throws ParseException {
+        assertEquals(32, InetNetwork.parse("192.0.2.1").getMask());
+        assertEquals(128, InetNetwork.parse("2001:db8::1").getMask());
+        assertEquals(0, InetNetwork.parse("0.0.0.0/0").getMask());
+        assertEquals(0, InetNetwork.parse("::/0").getMask());
+        assertInvalidNetwork("192.0.2.1/-1");
+        assertInvalidNetwork("192.0.2.1/33");
+        assertInvalidNetwork("2001:db8::1/-1");
+        assertInvalidNetwork("2001:db8::1/129");
+    }
+
+    @Test
+    public void persistentKeepaliveAcceptsWireGuardValuesAndRejectsOutOfRange()
+            throws IOException, BadConfigException {
+        assertEquals("25", parsePeerKeepalive("25"));
+        assertEquals("0", parsePeerKeepalive("0"));
+        assertEquals("65535", parsePeerKeepalive("65535"));
+        assertTrue(parsePeerKeepalive("off") == null);
+        assertInvalidKeepalive("-1");
+        assertInvalidKeepalive("65536");
+        assertInvalidKeepalive("25seconds");
+    }
+
+    @Test
+    public void dnsSearchDomainsSurviveSerializationWithoutDnsIpAddresses()
+            throws IOException, BadConfigException {
+        final String configText =
+                "[Interface]\\n" +
+                "PrivateKey = TFlmmEUC7V7VtiDYLKsbP5rySTKLIZq1yn8lMqK83wo=\\n" +
+                "DNS = example.com, corp.example\\n" +
+                "[Peer]\\n" +
+                "PublicKey = vBN7qyUTb5lJtWYJ8LhbPio1Z4RcyBPGnqFBGn6O6Qg=\\n" +
+                "Endpoint = 192.0.2.1:51820\\n";
+        final Config original = Config.parse(new java.io.ByteArrayInputStream(
+                configText.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        final Config reparsed = Config.parse(new java.io.ByteArrayInputStream(
+                original.toAwgQuickString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertTrue(original.getInterface().getDnsServers().isEmpty());
+        assertEquals(original.getInterface().getDnsSearchDomains(),
+                reparsed.getInterface().getDnsSearchDomains());
+    }
+
+    private static void assertInvalidNetwork(final String value) {
+        try {
+            InetNetwork.parse(value);
+            fail("Expected invalid network mask: " + value);
+        } catch (final ParseException expected) {
+            // Expected.
+        }
+    }
+
+    private static String parsePeerKeepalive(final String value)
+            throws IOException, BadConfigException {
+        final String configText =
+                "[Interface]\\n" +
+                "PrivateKey = TFlmmEUC7V7VtiDYLKsbP5rySTKLIZq1yn8lMqK83wo=\\n" +
+                "[Peer]\\n" +
+                "PublicKey = vBN7qyUTb5lJtWYJ8LhbPio1Z4RcyBPGnqFBGn6O6Qg=\\n" +
+                "PersistentKeepalive = " + value + "\\n";
+        final Config config = Config.parse(new java.io.ByteArrayInputStream(
+                configText.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        return config.getPeers().get(0).getPersistentKeepalive().orElse(null);
+    }
+
+    private static void assertInvalidKeepalive(final String value) throws IOException {
+        try {
+            parsePeerKeepalive(value);
+            fail("Expected invalid PersistentKeepalive: " + value);
+        } catch (final BadConfigException expected) {
+            assertEquals(BadConfigException.Location.PERSISTENT_KEEPALIVE,
+                    expected.getLocation());
+        }
+    }
+
 }
