@@ -30,6 +30,10 @@ add_custom_target(libwg-go.so WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/lib
     TARGET=${CMAKE_C_COMPILER_TARGET}
     DESTDIR=${CMAKE_LIBRARY_OUTPUT_DIRECTORY}
     BUILDDIR=${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/../generated-src
+    COMMAND "${CMAKE_COMMAND}"
+        "-DNM=${CMAKE_NM}"
+        "-DLIBRARY=${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/libwg-go.so"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/verify-libwg-go.cmake"
 )
 
 # Strip unwanted ELF sections to prevent DT_FLAGS_1 warnings on old Android versions
